@@ -62,8 +62,6 @@ Thumbs.db
 
 # migrations
 
-*migrations
-
 *db.sqlite3
 
 # media

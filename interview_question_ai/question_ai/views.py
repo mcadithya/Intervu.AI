@@ -55,7 +55,7 @@ def generate_ai_questions(topic: str, existing_qas=None, new_set=False):
     try:
 
         response = client.models.generate_content(
-            model=config("MODEL"),
+            model=config("GEMINI_MODEL"),
             contents=prompt,
             config={
                 "response_mime_type": "application/json",
