@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>AI Interview Q&A</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+  <style>
+    body { background: #f4f6f8; }
+
+    /* Sidebar styling */
+    .sidebar {
+      background: #fff;
+      border-right: 1px solid #ddd;
+      height: 100vh;
+      overflow-y: auto;
+    }
+
+    .sidebar h5 {
+      background: #e9f5ff;
+      color: #0078d7;
+      font-weight: 600;
+      padding: 15px;
+      border-bottom: 1px solid #dce3ea;
+    }
+
+    .sidebar .history-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 12px;
+      border-bottom: 1px solid #f1f1f1;
+      transition: background 0.2s;
+    }
+
+    .sidebar .history-item:hover {
+      background: #f8fbff;
+    }
+
+    .sidebar .history-link {
+      text-decoration: none;
+      color: #333;
+      flex: 1;
+      font-size: 0.95rem;
+    }
+
+    .sidebar .history-link.fw-bold {
+      color: #0078d7 !important;
+    }
+
+    /* Delete button */
+    .delete-btn {
+      background: #fff;
+      border: none;
+      color: #dc3545;
+      font-size: 1.1rem;
+      transition: 0.2s ease-in-out;
+      border-radius: 6px;
+      padding: 4px 8px;
+    }
+
+    .delete-btn:hover {
+      background: #ffe6e6;
+      color: #a71d2a;
+      transform: scale(1.1);
+    }
+
+    /* Chat area styling */
+    .chat-area {
+      background: #f0f2f5;
+      min-height: 100vh;
+      padding: 20px;
+    }
+
+    .qa-card {
+      border-radius: 10px;
+    }
+
+    .load-btn {
+      background-color: #00bfff;
+      color: white;
+      border: none;
+    }
+
+    .load-btn:hover {
+      background-color: #009acd;
+    }
+  </style>
+</head>
+
+<body>
+<div class="container-fluid">
+  <div class="row">
+
+    <!-- Sidebar section-->
+    <div class="col-md-3 sidebar">
+      <h5 class="text-center">Question History</h5>
+      {% for chat in history %}
+        <div class="history-item">
+          <a href="?chat_id={{ chat.id }}" class="history-link {% if selected_chat and chat.id == selected_chat.id %}fw-bold{% endif %}">
+            {{ chat.question|truncatechars:40 }}
+          </a>
+          <a href="{% url 'delete' chat.uuid %}" class="delete-btn" title="Delete">
+            <i class="bi bi-trash3"></i>
+          </a>
+        </div>
+      {% empty %}
+        <p class="text-center text-muted mt-3">No questions yet</p>
+      {% endfor %}
+    </div>
+
+    <!-- Main content -->
+    <div class="col-md-9 chat-area">
+      <h3 class="text-center mb-4">Ask for Interview Questions</h3>
+
+      <form method="post" class="mb-3">
+        {% csrf_token %}
+        <div class="input-group">
+          <input type="text" name="question" class="form-control" placeholder="Enter topic (e.g., Django, Python)">
+          <button class="btn btn-info text-white">Ask</button>
+        </div>
+      </form>
+
+      {% if selected_chat %}
+      <div id="qa-container">
+        <h5><strong>Topic:</strong> {{ selected_chat.question }}</h5>
+        <div id="qa-list">
+          {% for qa in page_obj %}
+          <div class="card qa-card mb-3">
+            <div class="card-header bg-light">
+              <strong>Q{{ forloop.counter }}:</strong> {{ qa.question }}
+            </div>
+            <div class="card-body">
+              <p><strong>Answer:</strong> {{ qa.answer }}</p>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+
+        <div class="text-center mt-3">
+          <button id="load-more" class="btn load-btn px-5"
+                  data-chat-id="{{ selected_chat.id }}"
+                  data-page="{{ page_obj.number }}"
+                  data-count="{{ page_obj.end_index }}">
+            Load More →
+          </button>
+        </div>
+      </div>
+      {% else %}
+      <p class="text-center text-muted mt-5">Please enter a topic to generate questions.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<script>
+document.addEventListener('click', async function(e) {
+  if (e.target && e.target.id === 'load-more') {
+    const btn = e.target;
+    const chatId = btn.dataset.chatId;
+    const page = btn.dataset.page;
+    let currentCount = parseInt(btn.dataset.count || "0");
+
+    btn.disabled = true;
+    btn.innerText = "Loading...";
+
+    try {
+      const res = await axios.post('/load-more/', { chat_id: chatId, page: page });
+      const data = res.data;
+      const qaList = document.getElementById('qa-list');
+
+      // Append new questions instead of replacing
+      data.qa_list.forEach((qa, i) => {
+        currentCount += 1;
+        const div = document.createElement('div');
+        div.className = "card qa-card mb-3";
+        div.innerHTML = `
+          <div class="card-header bg-light">
+            <strong>Q${currentCount}:</strong> ${qa.question}
+          </div>
+          <div class="card-body"><p><strong>Answer:</strong> ${qa.answer}</p></div>`;
+        qaList.appendChild(div);
+      });
+
+      // Update next page + count
+      btn.dataset.page = data.next_page;
+      btn.dataset.count = currentCount;
+
+      if (data.has_next) {
+        btn.disabled = false;
+        btn.innerText = "Load More →";
+      } else {
+        btn.remove();
+      }
+    } catch (err) {
+      console.error(err);
+      alert("Failed to load more questions. Try again later.");
+      btn.disabled = false;
+      btn.innerText = "Load More →";
+    }
+  }
+});
+</script>
+</body>
+</html>
